@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="小児の血清クレアチニン、シスタチンC、β2ミクログロブリン、尿蛋白/Cr比の基準値表示とeGFR計算">
+  <meta name="theme-color" content="#667eea">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="腎機能評価">
+  
+  <title>小児腎機能評価アプリ（eGFR計算対応）</title>
+  
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="./manifest.json">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&family=Inter:wght@600;700;800&display=swap" rel="stylesheet">
+  
+  <style>
+    body {
+      font-family: 'Noto Sans JP', sans-serif;
+    }
+    
+    .gradient-header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    }
+    
+    .tab-active {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+    }
+    
+    .tab-inactive {
+      background: #f3f4f6;
+      color: #6b7280;
+    }
+    
+    .result-box {
+      animation: slideUp 0.4s ease-out;
+    }
+    
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .table-header {
+      background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+    }
+    
+    .egfr-excellent {
+      background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    }
+    
+    .egfr-good {
+      background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+    }
+    
+    .egfr-mild {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    }
+    
+    .egfr-moderate {
+      background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    }
+    
+    .egfr-severe {
+      background: linear-gradient(135deg, #991b1b 0%, #7f1d1d 100%);
+    }
+    
+    .install-banner {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 1rem;
+      box-shadow: 0 -4px 6px rgba(0, 0, 0, 0.1);
+      z-index: 1000;
+      transform: translateY(100%);
+      transition: transform 0.3s ease-out;
+    }
+    
+    .install-banner.show {
+      transform: translateY(0);
+    }
+  </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 via-purple-50 to-pink-50 min-h-screen">
+  <div id="root"></div>
+  
+  <!-- PWAインストールバナー -->
+  <div id="install-banner" class="install-banner">
+    <div class="max-w-4xl mx-auto flex items-center justify-between flex-wrap gap-3">
+      <div>
+        <p class="font-semibold">ホーム画面に追加</p>
+        <p class="text-sm opacity-90">オフラインでも使用できます</p>
+      </div>
+      <div class="flex gap-2">
+        <button id="install-button" class="bg-white text-purple-600 px-4 py-2 rounded-lg font-semibold hover:bg-blue-50 transition-colors">
+          追加
+        </button>
+        <button id="dismiss-button" class="border border-white px-4 py-2 rounded-lg hover:bg-white hover:bg-opacity-20 transition-colors">
+          後で
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    // データベース（前回と同じ）
+    const creatinineData = {
+      common: [
+        { age: "3〜5ヶ月", p2_5: 0.14, p50: 0.20, p97_5: 0.26 },
+        { age: "6〜8ヶ月", p2_5: 0.14, p50: 0.22, p97_5: 0.31 },
+        { age: "9〜11ヶ月", p2_5: 0.14, p50: 0.22, p97_5: 0.34 },
+        { age: "1歳", p2_5: 0.16, p50: 0.23, p97_5: 0.32 },
+        { age: "2歳", p2_5: 0.17, p50: 0.24, p97_5: 0.37 },
+        { age: "3歳", p2_5: 0.21, p50: 0.27, p97_5: 0.37 },
+        { age: "4歳", p2_5: 0.20, p50: 0.30, p97_5: 0.40 },
+        { age: "5歳", p2_5: 0.25, p50: 0.34, p97_5: 0.45 },
+        { age: "6歳", p2_5: 0.25, p50: 0.34, p97_5: 0.48 },
+        { age: "7歳", p2_5: 0.28, p50: 0.37, p97_5: 0.49 },
+        { age: "8歳", p2_5: 0.29, p50: 0.40, p97_5: 0.53 },
+        { age: "9歳", p2_5: 0.34, p50: 0.41, p97_5: 0.51 },
+        { age: "10歳", p2_5: 0.30, p50: 0.41, p97_5: 0.57 },
+        { age: "11歳", p2_5: 0.35, p50: 0.45, p97_5: 0.58 }
+      ],
+      male: [
+        { age: "12歳", p2_5: 0.40, p50: 0.53, p97_5: 0.61 },
+        { age: "13歳", p2_5: 0.42, p50: 0.59, p97_5: 0.80 },
+        { age: "14歳", p2_5: 0.54, p50: 0.65, p97_5: 0.96 },
+        { age: "15歳", p2_5: 0.48, p50: 0.68, p97_5: 0.93 },
+        { age: "16歳", p2_5: 0.62, p50: 0.73, p97_5: 0.96 }
+      ],
+      female: [
+        { age: "12歳", p2_5: 0.40, p50: 0.52, p97_5: 0.66 },
+        { age: "13歳", p2_5: 0.41, p50: 0.53, p97_5: 0.69 },
+        { age: "14歳", p2_5: 0.46, p50: 0.58, p97_5: 0.71 },
+        { age: "15歳", p2_5: 0.47, p50: 0.56, p97_5: 0.72 },
+        { age: "16歳", p2_5: 0.51, p50: 0.59, p97_5: 0.74 }
+      ]
+    };
+
+    const cystatinCData = {
+      common: [
+        { age: "3〜5ヶ月", p2_5: 0.88, p50: 1.06, p97_5: 1.26 },
+        { age: "6〜11ヶ月", p2_5: 0.72, p50: 0.98, p97_5: 1.25 },
+        { age: "12〜17ヶ月", p2_5: 0.72, p50: 0.91, p97_5: 1.14 },
+        { age: "18〜23ヶ月", p2_5: 0.71, p50: 0.85, p97_5: 1.04 },
+        { age: "2〜11歳", p2_5: 0.61, p50: 0.78, p97_5: 0.95 }
+      ],
+      male: [
+        { age: "12〜14歳", p2_5: 0.71, p50: 0.86, p97_5: 1.04 },
+        { age: "15〜16歳", p2_5: 0.53, p50: 0.75, p97_5: 0.92 }
+      ],
+      female: [
+        { age: "12〜14歳", p2_5: 0.61, p50: 0.74, p97_5: 0.91 },
+        { age: "15〜16歳", p2_5: 0.46, p50: 0.61, p97_5: 0.85 }
+      ]
+    };
+
+    const beta2MicroglobulinData = [
+      { age: "3〜5ヶ月", p2_5: 1.5, p50: 1.8, p97_5: 3.2 },
+      { age: "6〜8ヶ月", p2_5: 1.4, p50: 1.8, p97_5: 2.6 },
+      { age: "9〜11ヶ月", p2_5: 1.3, p50: 1.7, p97_5: 3.3 },
+      { age: "1歳", p2_5: 1.4, p50: 1.7, p97_5: 3.1 },
+      { age: "2歳", p2_5: 1.0, p50: 1.5, p97_5: 2.5 },
+      { age: "3歳", p2_5: 1.0, p50: 1.5, p97_5: 2.3 },
+      { age: "4歳", p2_5: 1.1, p50: 1.4, p97_5: 2.5 },
+      { age: "5歳", p2_5: 1.1, p50: 1.4, p97_5: 2.3 },
+      { age: "6歳", p2_5: 1.1, p50: 1.4, p97_5: 2.3 },
+      { age: "7歳", p2_5: 1.0, p50: 1.4, p97_5: 2.1 },
+      { age: "8歳", p2_5: 1.0, p50: 1.4, p97_5: 2.5 },
+      { age: "9歳", p2_5: 1.0, p50: 1.4, p97_5: 2.1 },
+      { age: "10歳", p2_5: 0.9, p50: 1.3, p97_5: 1.9 },
+      { age: "11歳", p2_5: 1.0, p50: 1.3, p97_5: 2.3 },
+      { age: "12歳", p2_5: 1.0, p50: 1.3, p97_5: 1.8 },
+      { age: "13歳", p2_5: 1.0, p50: 1.3, p97_5: 1.8 },
+      { age: "14歳", p2_5: 0.9, p50: 1.3, p97_5: 2.0 },
+      { age: "15歳", p2_5: 0.8, p50: 1.2, p97_5: 1.8 },
+      { age: "16歳", p2_5: 0.8, p50: 1.2, p97_5: 1.8 },
+      { age: "全年齢", p2_5: 1.0, p50: 1.4, p97_5: 2.3 }
+    ];
+
+    const urineProteinCrRatio = [
+      { age: "0.1〜0.5ヶ月", ratio: 0.7 },
+      { age: "0.5ヶ月〜1歳", ratio: 0.55 },
+      { age: "1〜2歳", ratio: 0.4 },
+      { age: "2〜3歳", ratio: 0.3 }
+    ];
+
+    const PediatricRenalApp = () => {
+      const [activeTab, setActiveTab] = useState('creatinine');
+      const [selectedAge, setSelectedAge] = useState('');
+      const [gender, setGender] = useState('');
+      const [inputValue, setInputValue] = useState('');
+      const [result, setResult] = useState(null);
+      const [height, setHeight] = useState('');
+      const [showEgfr, setShowEgfr] = useState(false);
+      const [isOnline, setIsOnline] = useState(navigator.onLine);
+      const [isPWA, setIsPWA] = useState(false);
+
+      // オンライン/オフライン状態の監視
+      React.useEffect(() => {
+        const handleOnline = () => setIsOnline(true);
+        const handleOffline = () => setIsOnline(false);
+        
+        window.addEventListener('online', handleOnline);
+        window.addEventListener('offline', handleOffline);
+        
+        // PWAとして実行されているかチェック
+        const isPWAMode = window.matchMedia('(display-mode: standalone)').matches || 
+                         window.navigator.standalone === true;
+        setIsPWA(isPWAMode);
+        
+        return () => {
+          window.removeEventListener('online', handleOnline);
+          window.removeEventListener('offline', handleOffline);
+        };
+      }, []);
+
+      // eGFR計算（Schwartz式）
+      const calculateEgfrSchwartz = (creatinine, heightCm) => {
+        // 新Schwartz式: eGFR = 0.413 × 身長(cm) / Cr(mg/dL)
+        const k = 0.413;
+        return (k * heightCm) / creatinine;
+      };
+
+      // eGFR計算（シスタチンC式）
+      const calculateEgfrCystatinC = (cystatinC) => {
+        // 小児用シスタチンC式: eGFR = 104.1 × CysC^(-1.109) × 0.996^年齢
+        // 簡易版: eGFR ≈ 100 / CysC^1.2
+        return 100 / Math.pow(cystatinC, 1.2);
+      };
+
+      // 腎機能ステージ判定
+      const getGfrStage = (egfr) => {
+        if (egfr >= 90) {
+          return { stage: 'G1', label: '正常または高値', class: 'egfr-excellent', color: 'text-green-700' };
+        } else if (egfr >= 60) {
+          return { stage: 'G2', label: '軽度低下', class: 'egfr-good', color: 'text-blue-700' };
+        } else if (egfr >= 45) {
+          return { stage: 'G3a', label: '軽度〜中等度低下', class: 'egfr-mild', color: 'text-yellow-700' };
+        } else if (egfr >= 30) {
+          return { stage: 'G3b', label: '中等度〜高度低下', class: 'egfr-moderate', color: 'text-orange-700' };
+        } else if (egfr >= 15) {
+          return { stage: 'G4', label: '高度低下', class: 'egfr-moderate', color: 'text-red-700' };
+        } else {
+          return { stage: 'G5', label: '末期腎不全', class: 'egfr-severe', color: 'text-red-900' };
+        }
+      };
+
+      const getAgeOptions = () => {
+        if (activeTab === 'creatinine') {
+          return [
+            ...creatinineData.common.map(d => ({ value: d.age, label: d.age, type: 'common' })),
+            ...creatinineData.male.map(d => ({ value: d.age, label: d.age, type: 'gender' }))
+          ];
+        } else if (activeTab === 'cystatinC') {
+          return [
+            ...cystatinCData.common.map(d => ({ value: d.age, label: d.age, type: 'common' })),
+            ...cystatinCData.male.map(d => ({ value: d.age, label: d.age, type: 'gender' }))
+          ];
+        } else if (activeTab === 'beta2') {
+          return beta2MicroglobulinData.map(d => ({ value: d.age, label: d.age, type: 'common' }));
+        } else {
+          return urineProteinCrRatio.map(d => ({ value: d.age, label: d.age, type: 'common' }));
+        }
+      };
+
+      const getReferenceValues = () => {
+        if (!selectedAge) return null;
+
+        if (activeTab === 'creatinine') {
+          const commonData = creatinineData.common.find(d => d.age === selectedAge);
+          if (commonData) return commonData;
+          
+          const genderData = gender === 'male' ? creatinineData.male : creatinineData.female;
+          return genderData.find(d => d.age === selectedAge);
+        } else if (activeTab === 'cystatinC') {
+          const commonData = cystatinCData.common.find(d => d.age === selectedAge);
+          if (commonData) return commonData;
+          
+          const genderData = gender === 'male' ? cystatinCData.male : cystatinCData.female;
+          return genderData.find(d => d.age === selectedAge);
+        } else if (activeTab === 'beta2') {
+          return beta2MicroglobulinData.find(d => d.age === selectedAge);
+        } else {
+          return urineProteinCrRatio.find(d => d.age === selectedAge);
+        }
+      };
+
+      const evaluateValue = () => {
+        const value = parseFloat(inputValue);
+        if (isNaN(value)) {
+          alert('数値を入力してください');
+          return;
+        }
+
+        const refValues = getReferenceValues();
+        if (!refValues) {
+          alert('年齢を選択してください');
+          return;
+        }
+
+        let evaluation = '';
+        let color = '';
+        let egfr = null;
+        let gfrStage = null;
+
+        // eGFR計算
+        if (activeTab === 'creatinine' && height && showEgfr) {
+          const heightVal = parseFloat(height);
+          if (!isNaN(heightVal)) {
+            egfr = calculateEgfrSchwartz(value, heightVal);
+            gfrStage = getGfrStage(egfr);
+          }
+        } else if (activeTab === 'cystatinC' && showEgfr) {
+          egfr = calculateEgfrCystatinC(value);
+          gfrStage = getGfrStage(egfr);
+        }
+
+        if (activeTab === 'urine') {
+          if (value <= refValues.ratio) {
+            evaluation = '正常範囲';
+            color = 'text-green-600';
+          } else {
+            evaluation = '基準値上限を超えています';
+            color = 'text-red-600';
+          }
+        } else {
+          if (value < refValues.p2_5) {
+            evaluation = '2.5パーセンタイル未満（低値）';
+            color = 'text-blue-600';
+          } else if (value >= refValues.p2_5 && value <= refValues.p97_5) {
+            evaluation = '正常範囲（2.5〜97.5パーセンタイル）';
+            color = 'text-green-600';
+          } else {
+            evaluation = '97.5パーセンタイル超（高値）';
+            color = 'text-red-600';
+          }
+        }
+
+        setResult({ evaluation, color, refValues, value, egfr, gfrStage });
+      };
+
+      const resetForm = () => {
+        setSelectedAge('');
+        setGender('');
+        setInputValue('');
+        setResult(null);
+        setHeight('');
+        setShowEgfr(false);
+      };
+
+      const needsGender = selectedAge && 
+        ((activeTab === 'creatinine' && creatinineData.male.some(d => d.age === selectedAge)) ||
+         (activeTab === 'cystatinC' && cystatinCData.male.some(d => d.age === selectedAge)));
+
+      const canCalculateEgfr = activeTab === 'creatinine' || activeTab === 'cystatinC';
+
+      return (
+        <div className="max-w-6xl mx-auto p-6">
+          {/* オンライン/オフライン状態表示 */}
+          {!isOnline && (
+            <div className="bg-orange-100 border-2 border-orange-300 rounded-lg p-3 mb-4 flex items-center gap-2">
+              <div className="w-3 h-3 bg-orange-500 rounded-full animate-pulse"></div>
+              <span className="text-sm font-semibold text-orange-800">オフラインモード</span>
+            </div>
+          )}
+
+          {isPWA && isOnline && (
+            <div className="bg-green-100 border-2 border-green-300 rounded-lg p-3 mb-4 flex items-center gap-2">
+              <div className="w-3 h-3 bg-green-500 rounded-full"></div>
+              <span className="text-sm font-semibold text-green-800">PWAモード - ホーム画面から起動中</span>
+            </div>
+          )}
+
+          {/* ヘッダー */}
+          <div className="gradient-header rounded-3xl shadow-2xl p-8 mb-6 text-white">
+            <h1 className="text-4xl font-bold text-center mb-2">小児腎機能評価アプリ</h1>
+            <p className="text-center text-blue-100">年齢別基準値表示・実測値評価・eGFR計算</p>
+          </div>
+
+          {/* タブ */}
+          <div className="bg-white rounded-2xl shadow-xl p-2 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+              <button
+                onClick={() => { setActiveTab('creatinine'); resetForm(); }}
+                className={`py-3 px-4 rounded-xl font-bold transition-all ${
+                  activeTab === 'creatinine' ? 'tab-active' : 'tab-inactive hover:bg-gray-200'
+                }`}
+              >
+                血清クレアチニン
+              </button>
+              <button
+                onClick={() => { setActiveTab('cystatinC'); resetForm(); }}
+                className={`py-3 px-4 rounded-xl font-bold transition-all ${
+                  activeTab === 'cystatinC' ? 'tab-active' : 'tab-inactive hover:bg-gray-200'
+                }`}
+              >
+                シスタチンC
+              </button>
+              <button
+                onClick={() => { setActiveTab('beta2'); resetForm(); }}
+                className={`py-3 px-4 rounded-xl font-bold transition-all ${
+                  activeTab === 'beta2' ? 'tab-active' : 'tab-inactive hover:bg-gray-200'
+                }`}
+              >
+                β2MG
+              </button>
+              <button
+                onClick={() => { setActiveTab('urine'); resetForm(); }}
+                className={`py-3 px-4 rounded-xl font-bold transition-all ${
+                  activeTab === 'urine' ? 'tab-active' : 'tab-inactive hover:bg-gray-200'
+                }`}
+              >
+                尿蛋白/Cr比
+              </button>
+            </div>
+          </div>
+
+          {/* メインコンテンツ */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* 入力エリア */}
+            <div className="bg-white rounded-2xl shadow-xl p-6">
+              <h2 className="text-2xl font-bold mb-6 text-purple-800">
+                {activeTab === 'creatinine' && '血清クレアチニン (mg/dL)'}
+                {activeTab === 'cystatinC' && '血清シスタチンC (mg/dL)'}
+                {activeTab === 'beta2' && '血清β2ミクログロブリン (mg/dL)'}
+                {activeTab === 'urine' && '尿蛋白/尿クレアチニン比 (g/gCr)'}
+              </h2>
+
+              <div className="space-y-4">
+                {/* 年齢選択 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    年齢
+                  </label>
+                  <select
+                    value={selectedAge}
+                    onChange={(e) => setSelectedAge(e.target.value)}
+                    className="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+                  >
+                    <option value="">-- 年齢を選択 --</option>
+                    {getAgeOptions().map(option => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* 性別選択 */}
+                {needsGender && (
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-700 mb-2">
+                      性別
+                    </label>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button
+                        onClick={() => setGender('male')}
+                        className={`py-3 rounded-lg border-2 font-semibold transition-all ${
+                          gender === 'male'
+                            ? 'border-blue-500 bg-blue-50 text-blue-700'
+                            : 'border-gray-300 hover:border-blue-300'
+                        }`}
+                      >
+                        男児
+                      </button>
+                      <button
+                        onClick={() => setGender('female')}
+                        className={`py-3 rounded-lg border-2 font-semibold transition-all ${
+                          gender === 'female'
+                            ? 'border-pink-500 bg-pink-50 text-pink-700'
+                            : 'border-gray-300 hover:border-pink-300'
+                        }`}
+                      >
+                        女児
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* 測定値入力 */}
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-2">
+                    測定値
+                    {activeTab === 'creatinine' && ' (mg/dL)'}
+                    {activeTab === 'cystatinC' && ' (mg/dL)'}
+                    {activeTab === 'beta2' && ' (mg/dL)'}
+                    {activeTab === 'urine' && ' (g/gCr)'}
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={inputValue}
+                    onChange={(e) => setInputValue(e.target.value)}
+                    placeholder="例: 0.35"
+                    className="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-purple-500 focus:outline-none"
+                  />
+                </div>
+
+                {/* eGFR計算オプション */}
+                {canCalculateEgfr && (
+                  <div className="bg-blue-50 border-2 border-blue-200 rounded-xl p-4">
+                    <label className="flex items-center gap-2 cursor-pointer mb-3">
+                      <input
+                        type="checkbox"
+                        checked={showEgfr}
+                        onChange={(e) => setShowEgfr(e.target.checked)}
+                        className="w-5 h-5 text-blue-600 rounded"
+                      />
+                      <span className="font-semibold text-gray-800">eGFRを計算する</span>
+                    </label>
+
+                    {showEgfr && activeTab === 'creatinine' && (
+                      <div>
+                        <label className="block text-sm font-semibold text-gray-700 mb-2">
+                          身長 (cm) <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={height}
+                          onChange={(e) => setHeight(e.target.value)}
+                          placeholder="例: 120.5"
+                          className="w-full p-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                        />
+                        <p className="text-xs text-gray-600 mt-2">
+                          ※ Schwartz式（新式）を使用: eGFR = 0.413 × 身長(cm) / Cr(mg/dL)
+                        </p>
+                      </div>
+                    )}
+
+                    {showEgfr && activeTab === 'cystatinC' && (
+                      <p className="text-xs text-gray-600">
+                        ※ シスタチンC式を使用: eGFR ≈ 100 / CysC^1.2
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* ボタン */}
+                <div className="flex gap-3">
+                  <button
+                    onClick={evaluateValue}
+                    className="flex-1 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white rounded-xl font-bold hover:from-purple-700 hover:to-blue-700 transition-all shadow-lg"
+                  >
+                    評価する
+                  </button>
+                  <button
+                    onClick={resetForm}
+                    className="px-6 py-3 bg-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-300 transition-all"
+                  >
+                    リセット
+                  </button>
+                </div>
+              </div>
+
+              {/* 結果表示 */}
+              {result && (
+                <div className="mt-6 result-box">
+                  <div className="bg-gradient-to-r from-purple-50 to-blue-50 rounded-xl p-6 border-2 border-purple-200">
+                    <h3 className="text-xl font-bold mb-4 text-gray-800">評価結果</h3>
+                    
+                    <div className="space-y-3">
+                      <div className="bg-white rounded-lg p-4">
+                        <p className="text-sm text-gray-600 mb-1">測定値</p>
+                        <p className="text-3xl font-bold text-purple-700">
+                          {result.value} 
+                          {activeTab === 'creatinine' && ' mg/dL'}
+                          {activeTab === 'cystatinC' && ' mg/dL'}
+                          {activeTab === 'beta2' && ' mg/dL'}
+                          {activeTab === 'urine' && ' g/gCr'}
+                        </p>
+                      </div>
+
+                      {activeTab !== 'urine' && (
+                        <div className="bg-white rounded-lg p-4">
+                          <p className="text-sm text-gray-600 mb-2">基準値範囲</p>
+                          <div className="grid grid-cols-3 gap-2 text-center">
+                            <div>
+                              <p className="text-xs text-gray-500">2.5%ile</p>
+                              <p className="font-bold text-gray-700">{result.refValues.p2_5}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-gray-500">50%ile</p>
+                              <p className="font-bold text-gray-700">{result.refValues.p50}</p>
+                            </div>
+                            <div>
+                              <p className="text-xs text-gray-500">97.5%ile</p>
+                              <p className="font-bold text-gray-700">{result.refValues.p97_5}</p>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {activeTab === 'urine' && (
+                        <div className="bg-white rounded-lg p-4">
+                          <p className="text-sm text-gray-600 mb-1">基準値上限</p>
+                          <p className="text-2xl font-bold text-gray-700">{result.refValues.ratio} g/gCr</p>
+                        </div>
+                      )}
+
+                      <div className="bg-white rounded-lg p-4">
+                        <p className="text-sm text-gray-600 mb-1">判定</p>
+                        <p className={`text-xl font-bold ${result.color}`}>
+                          {result.evaluation}
+                        </p>
+                      </div>
+
+                      {/* eGFR結果 */}
+                      {result.egfr && result.gfrStage && (
+                        <div className={`${result.gfrStage.class} rounded-lg p-4 text-white`}>
+                          <p className="text-sm mb-2 opacity-90">推算糸球体濾過量（eGFR）</p>
+                          <p className="text-4xl font-bold mb-2">
+                            {result.egfr.toFixed(1)} <span className="text-2xl">mL/min/1.73m²</span>
+                          </p>
+                          <div className="bg-white bg-opacity-20 rounded-lg p-3 mt-3">
+                            <p className="text-sm font-semibold">
+                              腎機能ステージ: {result.gfrStage.stage}
+                            </p>
+                            <p className="text-sm">
+                              {result.gfrStage.label}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 基準値表（省略：前回と同じ内容） */}
+            <div className="bg-white rounded-2xl shadow-xl p-6 overflow-auto max-h-[800px]">
+              <h2 className="text-2xl font-bold mb-4 text-purple-800">基準値一覧</h2>
+              
+              {activeTab === 'creatinine' && (
+                <>
+                  <h3 className="font-bold mb-2 text-gray-700">3ヶ月〜11歳（男女共通）</h3>
+                  <table className="w-full mb-6 text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {creatinineData.common.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-purple-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <h3 className="font-bold mb-2 text-gray-700">12〜16歳（男児）</h3>
+                  <table className="w-full mb-4 text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {creatinineData.male.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-blue-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <h3 className="font-bold mb-2 text-gray-700">12〜16歳（女児）</h3>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {creatinineData.female.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-pink-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="text-xs text-gray-500 mt-4">
+                    出典: Uemura O, et al. Clin Exp Nephrol 2011; 15: 694-699.
+                  </p>
+                </>
+              )}
+
+              {activeTab === 'cystatinC' && (
+                <>
+                  <h3 className="font-bold mb-2 text-gray-700">3ヶ月〜11歳（男女共通）</h3>
+                  <table className="w-full mb-6 text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cystatinCData.common.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-purple-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <h3 className="font-bold mb-2 text-gray-700">12〜16歳（男児）</h3>
+                  <table className="w-full mb-4 text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cystatinCData.male.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-blue-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+
+                  <h3 className="font-bold mb-2 text-gray-700">12〜16歳（女児）</h3>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {cystatinCData.female.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-pink-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="text-xs text-gray-500 mt-4">
+                    出典: Yata N, et al. Clin Exp Nephrol 2013; 17: 872-876 / Uemura O, et al. Clin Exp Nephrol 2014; 18: 718-725.
+                  </p>
+                </>
+              )}
+
+              {activeTab === 'beta2' && (
+                <>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">2.5%ile</th>
+                        <th className="p-2 text-center">50%ile</th>
+                        <th className="p-2 text-center">97.5%ile</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {beta2MicroglobulinData.map((row, idx) => (
+                        <tr key={idx} className={`border-b hover:bg-purple-50 ${row.age === '全年齢' ? 'bg-yellow-50 font-bold' : ''}`}>
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center">{row.p2_5}</td>
+                          <td className="p-2 text-center font-semibold">{row.p50}</td>
+                          <td className="p-2 text-center">{row.p97_5}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="text-xs text-gray-500 mt-4">
+                    出典: Ikezumi Y, et al. Clin Exp Nephrol 2013; 17: 99-105.
+                  </p>
+                </>
+              )}
+
+              {activeTab === 'urine' && (
+                <>
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="table-header">
+                        <th className="p-2 text-left">年齢</th>
+                        <th className="p-2 text-center">基準値上限 (g/gCr)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {urineProteinCrRatio.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-purple-50">
+                          <td className="p-2">{row.age}</td>
+                          <td className="p-2 text-center font-semibold">{row.ratio}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <p className="text-xs text-gray-500 mt-4">
+                    出典: 本田雅敬「効率的・効果的な乳幼児腎疾患スクリーニングに関する研究」厚生労働科学特別研究, 平成24年度
+                  </p>
+                </>
+              )}
+
+              {/* eGFRステージ説明 */}
+              {canCalculateEgfr && (
+                <div className="mt-6 p-4 bg-blue-50 rounded-xl">
+                  <h3 className="font-bold mb-3 text-gray-800">腎機能ステージ分類</h3>
+                  <div className="space-y-2 text-sm">
+                    <div className="flex items-center gap-2">
+                      <div className="w-12 h-6 egfr-excellent rounded"></div>
+                      <span><strong>G1:</strong> eGFR ≥90 (正常または高値)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-12 h-6 egfr-good rounded"></div>
+                      <span><strong>G2:</strong> eGFR 60-89 (軽度低下)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-12 h-6 egfr-mild rounded"></div>
+                      <span><strong>G3a:</strong> eGFR 45-59 (軽度〜中等度低下)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-12 h-6 egfr-moderate rounded"></div>
+                      <span><strong>G3b-G4:</strong> eGFR 15-44 (中等度〜高度低下)</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-12 h-6 egfr-severe rounded"></div>
+                      <span><strong>G5:</strong> eGFR &lt;15 (末期腎不全)</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* 注意事項 */}
+          <div className="mt-6 bg-yellow-50 border-2 border-yellow-200 rounded-2xl p-6">
+            <div className="flex items-start gap-3">
+              <svg className="w-6 h-6 text-yellow-600 flex-shrink-0 mt-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+              </svg>
+              <div className="text-sm text-gray-700">
+                <p className="font-bold mb-2">重要な注意事項:</p>
+                <ul className="list-disc list-inside space-y-1">
+                  <li>この基準値は日本人小児のデータに基づいています</li>
+                  <li>eGFRは推算値であり、実測GFRとは異なる場合があります</li>
+                  <li>測定方法や測定機器により値が異なる場合があります</li>
+                  <li>臨床判断は総合的に行う必要があります</li>
+                  <li>異常値が出た場合は必ず医師に相談してください</li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    ReactDOM.render(<PediatricRenalApp />, document.getElementById('root'));
+  </script>
+
+  <!-- Service Worker Registration -->
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+          .then((registration) => {
+            console.log('ServiceWorker registered:', registration.scope);
+          })
+          .catch((error) => {
+            console.log('ServiceWorker registration failed:', error);
+          });
+      });
+    }
+
+    // PWA Install Prompt
+    let deferredPrompt;
+    const installBanner = document.getElementById('install-banner');
+    const installButton = document.getElementById('install-button');
+    const dismissButton = document.getElementById('dismiss-button');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      
+      // バナーを表示（PWAとしてインストールされていない場合のみ）
+      const isPWA = window.matchMedia('(display-mode: standalone)').matches;
+      if (!isPWA) {
+        setTimeout(() => {
+          installBanner.classList.add('show');
+        }, 2000);
+      }
+    });
+
+    installButton.addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      
+      deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+      console.log(`User response: ${outcome}`);
+      
+      deferredPrompt = null;
+      installBanner.classList.remove('show');
+    });
+
+    dismissButton.addEventListener('click', () => {
+      installBanner.classList.remove('show');
+    });
+
+    // PWAとしてインストールされた後
+    window.addEventListener('appinstalled', () => {
+      console.log('PWA installed successfully');
+      deferredPrompt = null;
+      installBanner.classList.remove('show');
+    });
+  </script>
+</body>
+</html>

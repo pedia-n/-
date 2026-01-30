@@ -1,0 +1,27 @@
+{
+  "name": "小児腎機能評価アプリ",
+  "short_name": "腎機能評価",
+  "description": "小児の血清クレアチニン、シスタチンC、β2ミクログロブリン、尿蛋白/Cr比の基準値表示とeGFR計算",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#667eea",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg width='192' height='192' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='192' height='192' fill='%23667eea' rx='40'/%3E%3Cpath d='M96 50c-25 0-45 20-45 45s20 45 45 45 45-20 45-45-20-45-45-45zm0 75c-16.5 0-30-13.5-30-30s13.5-30 30-30 30 13.5 30 30-13.5 30-30 30z' fill='white'/%3E%3Ctext x='96' y='165' font-family='Arial' font-size='20' font-weight='bold' fill='white' text-anchor='middle'%3E腎機能%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg width='512' height='512' xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='512' height='512' fill='%23667eea' rx='100'/%3E%3Cpath d='M256 130c-70 0-126 56-126 126s56 126 126 126 126-56 126-126-56-126-126-126zm0 210c-46 0-84-38-84-84s38-84 84-84 84 38 84 84-38 84-84 84z' fill='white'/%3E%3Ctext x='256' y='450' font-family='Arial' font-size='56' font-weight='bold' fill='white' text-anchor='middle'%3E腎機能評価%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["medical", "health", "utilities"],
+  "lang": "ja",
+  "dir": "ltr"
+}
